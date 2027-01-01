@@ -1,5 +1,410 @@
 <!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Ethogram</title></head>
-<body></body>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <title>Ethogram: Behavioral Diversity as a Scaling Axis for Synthetic Dexterous Pre-Training</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #1D1D1F; background: #FFFFFF; -webkit-font-smoothing: antialiased; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .band { background: #F5F5F7; }
+    .glass { background: rgba(255,255,255,0.86); backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); }
+    .slot { border: 1.5px dashed #D2D2D7; background: #FAFAFC; }
+    /* slogan: one bold claim per section, the logic of the paper in one line */
+    .slogan { font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+    .term { border-bottom: 3px dotted #C7C7CC; transition: border-color .15s; }
+    .term:hover, .term:focus { border-color: #1D1D1F; outline: none; }
+    .kicker { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #86868B; }
+    .stat b { display: block; font-size: clamp(26px, 3.4vw, 44px); font-weight: 800; letter-spacing: -0.02em; color: #1D1D1F; line-height: 1.05; }
+    .stat span { font-size: 12.5px; color: #6E6E73; font-weight: 500; }
+    .speed { position: absolute; top: 10px; right: 10px; font-size: 15px; font-weight: 700; color: #fff; background: rgba(0,0,0,.6); padding: 3px 11px; border-radius: 8px; pointer-events: none; letter-spacing: .02em; }
+    .note { position: absolute; right: 8px; bottom: 8px; max-width: 70%; font-size: 11px; font-weight: 500; line-height: 1.3; color: #fff; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 6px; pointer-events: none; text-align: right; }
+    .pill-btn { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid #D2D2D7; color: #515154; background: #fff; transition: all .15s; }
+    .pill-btn:hover { color: #1D1D1F; border-color: #1D1D1F; }
+    /* Fig. 6 draw-in */
+    .draw-line { stroke-dasharray: 1200; stroke-dashoffset: 1200; transition: stroke-dashoffset 1.4s cubic-bezier(0.22,1,0.36,1); }
+    .draw-point { opacity: 0; transition: opacity .45s ease; }
+    .fig6-drawn .draw-line { stroke-dashoffset: 0; }
+    .fig6-drawn .draw-point { opacity: 1; }
+  </style>
+</head>
+<body class="overflow-x-hidden">
+
+  <header class="glass sticky top-0 z-40 border-b border-[#E5E5EA]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <a href="#top" class="font-bold text-base tracking-tight text-[#1D1D1F] shrink-0">Ethogram</a>
+      <nav class="hidden md:flex items-center gap-6 text-sm text-[#6E6E73] font-medium">
+        <a href="#ethogram-100k" class="hover:text-[#1D1D1F]">Ethogram-100K</a>
+        <a href="#ablation" class="hover:text-[#1D1D1F]">Ethogram-Gen vs Unguided</a>
+        <a href="#scaling" class="hover:text-[#1D1D1F]">Scaling study</a>
+        <a href="#sim2real" class="hover:text-[#1D1D1F]">Sim-to-real</a>
+        <a href="#video" class="hover:text-[#1D1D1F]">Real world</a>
+      </nav>
+      <button id="menuToggle" class="md:hidden p-1.5 text-[#1D1D1F] text-xl leading-none" aria-label="Menu">&#9776;</button>
+    </div>
+    <div id="mobileNav" class="hidden md:hidden border-t border-[#E5E5EA] bg-white px-4 py-3 space-y-2 text-sm text-[#515154]">
+      <a href="#ethogram-100k" class="block py-1">Ethogram-100K</a>
+      <a href="#ablation" class="block py-1">Ethogram-Gen vs Unguided</a>
+      <a href="#scaling" class="block py-1">Scaling study</a>
+      <a href="#sim2real" class="block py-1">Sim-to-real</a>
+      <a href="#video" class="block py-1">Real world</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero: title block, then edge-to-edge video -->
+    <section class="pt-14 sm:pt-20 pb-10 px-4 sm:px-6">
+      <div class="max-w-5xl mx-auto text-center">
+        <h1 class="text-3xl sm:text-[44px] font-bold tracking-tight leading-[1.14] text-[#1D1D1F] max-w-4xl mx-auto mb-6">
+          Ethogram: Behavioral Diversity as a Scaling Axis for Synthetic Dexterous Pre-Training
+        </h1>
+        <p class="text-base sm:text-lg text-[#1D1D1F] leading-relaxed">
+          <a href="https://suninghuang19.github.io/" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Suning Huang</a><sup>1,2*</sup>, <a href="https://touristcheng.github.io/" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Shuo Cheng</a><sup>1,3*</sup>, <a href="https://scholar.google.com/citations?user=-fkT5rYAAAAJ&amp;hl=en" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Francois Hogan</a><sup>1</sup>, <a href="https://faculty.cc.gatech.edu/~danfei/" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Danfei Xu</a><sup>3</sup>,
+          <a href="https://web.stanford.edu/~schwager/" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Mac Schwager</a><sup>2&dagger;</sup>, <a href="https://web.stanford.edu/~bohg/" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Jeannette Bohg</a><sup>2&dagger;</sup>, <a href="https://haozhi.io/" target="_blank" rel="noopener" class="hover:underline underline-offset-4">Haozhi Qi</a><sup>1&dagger;</sup>
+        </p>
+        <p class="text-sm sm:text-base text-[#6E6E73] mt-2">
+          <sup>1</sup>Amazon FAR &nbsp;&nbsp; <sup>2</sup>Stanford University &nbsp;&nbsp; <sup>3</sup>Georgia Institute of Technology
+        </p>
+        <p class="text-xs text-[#86868B] mt-1"><sup>*</sup>Equal contribution &nbsp;&nbsp; <sup>&dagger;</sup>Equal advising</p>
+        <div class="flex flex-wrap justify-center gap-2.5 mt-7 text-sm">
+          <a href="#" class="px-4 py-2 rounded-full bg-[#1D1D1F] text-white font-medium hover:bg-[#3A3A3C]">Paper</a>
+          <a href="#ethogram-100k" class="px-4 py-2 rounded-full border border-[#D2D2D7] text-[#1D1D1F] font-medium hover:bg-[#F5F5F7]">Data</a>
+          <a href="#" class="px-4 py-2 rounded-full border border-[#D2D2D7] text-[#1D1D1F] font-medium hover:bg-[#F5F5F7]">Code</a>
+        </div>
+      </div>
+    </section>
+    <section class="w-full bg-black">
+      <video src="./media/hero_matrix.mp4" autoplay loop muted playsinline class="block w-full h-auto"></video>
+    </section>
+
+    <!-- Thesis -->
+    <section class="py-20 sm:py-28 px-4 sm:px-6">
+      <div class="max-w-5xl mx-auto text-center">
+        <h2 class="slogan text-3xl sm:text-5xl">Behavioral diversity is a scaling axis<br class="hidden sm:block" /> of its own.</h2>
+        <p class="text-base sm:text-lg text-[#515154] mt-6 max-w-3xl mx-auto leading-relaxed">
+          Resampling spatial layouts around fixed demonstrations adds trajectories, not behaviors.
+          <b class="text-[#1D1D1F]">Ethogram</b> separates discrete behavioral configurations from continuous spatial layouts,
+          and <b class="text-[#1D1D1F]">Ethogram-Gen</b> uses this hierarchy to guide physics-verified trajectory synthesis.
+        </p>
+      </div>
+    </section>
+
+    <!-- 1. Ethogram-100K -->
+    <section id="ethogram-100k" class="band py-20 sm:py-24 px-4 sm:px-6">
+      <div class="max-w-7xl mx-auto">
+        <div class="text-center mb-10">
+          <div class="kicker mb-3">Ethogram-100K</div>
+          <h2 class="slogan text-2xl sm:text-4xl max-w-4xl mx-auto">An agent grows the hierarchy:<br class="hidden sm:block" /> <span class="term group relative inline-block cursor-help" tabindex="0">predicate<span class="tip pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-3 w-72 sm:w-80 rounded-xl bg-white border border-[#E5E5EA] shadow-xl px-4 py-3 text-left opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus:opacity-100 group-focus:visible transition-opacity duration-150 z-30" style="letter-spacing:0;line-height:1.45"><span class="block text-[11px] font-bold uppercase tracking-wider text-[#86868B]">predicate &middot; 10 predicates</span><span class="block text-[15px] font-bold text-[#1D1D1F] mt-1">What skill</span><span class="block text-[13px] font-normal text-[#515154] mt-1">A coarse atomic skill, e.g. <span class="mono">place</span>, <span class="mono">pour</span>, <span class="mono">sweep</span>, <span class="mono">push</span>.</span></span></span> &rarr; <span class="term group relative inline-block cursor-help" tabindex="0">qualifier<span class="tip pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-3 w-72 sm:w-80 rounded-xl bg-white border border-[#E5E5EA] shadow-xl px-4 py-3 text-left opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus:opacity-100 group-focus:visible transition-opacity duration-150 z-30" style="letter-spacing:0;line-height:1.45"><span class="block text-[11px] font-bold uppercase tracking-wider text-[#86868B]">qualifier &middot; 91 qualifiers</span><span class="block text-[15px] font-bold text-[#1D1D1F] mt-1">How the interaction goes</span><span class="block text-[13px] font-normal text-[#515154] mt-1">A concrete interaction pattern: phases, contacts, object roles and a verifiable success check. e.g. <span class="mono">place.onto</span>: grasp, carry above a support, release into stable contact.</span></span></span> &rarr; <span class="term group relative inline-block cursor-help" tabindex="0">category<span class="tip pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-3 w-72 sm:w-80 rounded-xl bg-white border border-[#E5E5EA] shadow-xl px-4 py-3 text-left opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus:opacity-100 group-focus:visible transition-opacity duration-150 z-30" style="letter-spacing:0;line-height:1.45"><span class="block text-[11px] font-bold uppercase tracking-wider text-[#86868B]">category &middot; 2,545 category-level tasks</span><span class="block text-[15px] font-bold text-[#1D1D1F] mt-1">With which kinds of objects</span><span class="block text-[13px] font-normal text-[#515154] mt-1">Binds each role to an object class plus discrete goals. e.g. <span class="mono">place.onto</span> with (mug &rarr; tray, upright).</span></span></span> &rarr; <span class="term group relative inline-block cursor-help" tabindex="0">instance<span class="tip pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-3 w-72 sm:w-80 rounded-xl bg-white border border-[#E5E5EA] shadow-xl px-4 py-3 text-left opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus:opacity-100 group-focus:visible transition-opacity duration-150 z-30" style="letter-spacing:0;line-height:1.45"><span class="block text-[11px] font-bold uppercase tracking-wider text-[#86868B]">instance &middot; 32,507 configurations</span><span class="block text-[15px] font-bold text-[#1D1D1F] mt-1">With which exact 3D assets</span><span class="block text-[13px] font-normal text-[#515154] mt-1">Binds each class to a concrete asset, e.g. (mug01, tray02). This completes one behavioral configuration; a spatial layout is then sampled to make an executable scene.</span></span></span>.</h2>
+        </div>
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-y-6 text-center max-w-5xl mx-auto mb-10">
+          <div class="stat"><b>10</b><span>predicates</span></div>
+          <div class="stat"><b>91</b><span>qualifiers</span></div>
+          <div class="stat"><b>2,545</b><span>category-level tasks</span></div>
+          <div class="stat"><b>32,507</b><span>configs (instances)</span></div>
+          <div class="stat"><b>103,625</b><span>trajectories</span></div>
+          <div class="stat"><b>882</b><span>assets</span></div>
+        </div>
+        <p class="text-center text-sm sm:text-base text-[#515154] max-w-3xl mx-auto -mt-2 mb-8 leading-relaxed">
+          A <b class="text-[#1D1D1F]">behavioral configuration</b> is one root-to-leaf path <span class="mono text-[13px]">(predicate, qualifier, category, instance)</span>,
+          e.g. <span class="mono text-[13px]">(place, onto, (mug, tray, upright), (mug01, tray02))</span>.
+          The spatial layout is sampled separately, so many trajectories can share one configuration.
+        </p>
+        <div class="relative">
+          <iframe id="treeFrame" src="./media/ethogram_100k_tree/index.html?embed=1" class="w-full aspect-video rounded-2xl border border-[#E5E5EA] bg-white" title="Ethogram-100K radial tree"></iframe>
+          <button id="replayTree" class="pill-btn absolute top-3 right-3">&#8635; Replay</button>
+        </div>
+        <p class="text-center text-xs text-[#86868B] mt-3">Sector size &prop; configurations per predicate. Hover a clip to pause.</p>
+      </div>
+    </section>
+
+    <!-- 2. Ethogram-Gen vs Unguided -->
+    <section id="ablation" class="py-20 sm:py-24 px-4 sm:px-6">
+      <div class="max-w-7xl mx-auto">
+        <div class="text-center mb-10">
+          <div class="kicker mb-3">Ethogram-Gen vs Unguided</div>
+          <h2 class="slogan text-2xl sm:text-4xl max-w-4xl mx-auto">Without the hierarchy, agentic generation collapses into repeats.</h2>
+          <p class="text-sm sm:text-base text-[#6E6E73] mt-4">
+            Controlled ablation on the <span class="mono">place</span> predicate &middot; same executor, same budgets &middot;
+            <b class="text-[#1D1D1F]">208 vs 1,270 distinct behavioral configurations (6.1&times;)</b>
+          </p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <div class="slot rounded-2xl aspect-[8/9] max-h-[520px] w-full flex flex-col items-center justify-center p-6 text-center">
+              <div class="mono text-xs text-[#515154]">./media/left_unguided.mp4</div>
+              <div class="text-xs text-[#86868B] mt-1">shot 3 final render pending</div>
+            </div>
+            <div class="mt-3 flex items-center justify-between text-xs px-1">
+              <span class="font-semibold text-[#6E6E73]">Unguided</span>
+              <span class="flex items-center gap-2"><span class="text-[#A84D43] font-semibold">Diversity: 208</span><span class="text-[#86868B]">Total N: 1,645</span></span>
+            </div>
+          </div>
+          <div>
+            <div class="slot rounded-2xl aspect-[8/9] max-h-[520px] w-full flex flex-col items-center justify-center p-6 text-center" style="border-color:#E2988F;">
+              <div class="mono text-xs text-[#515154]">./media/right_ethogram.mp4</div>
+              <div class="text-xs text-[#86868B] mt-1">shot 3 final render pending</div>
+            </div>
+            <div class="mt-3 flex items-center justify-between text-xs px-1">
+              <span class="font-semibold text-[#1D1D1F]">Ethogram-Gen (Ours)</span>
+              <span class="flex items-center gap-2"><span class="text-[#A84D43] font-semibold">Diversity: 1,270 (6.1&times;)</span><span class="text-[#86868B]">Total N: 1,645</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Scaling study: Fig. 6 drawn from the paper's per-task results -->
+    <section id="scaling" class="band py-20 sm:py-24 px-4 sm:px-6">
+      <div class="max-w-6xl mx-auto">
+        <div class="text-center mb-10">
+          <div class="kicker mb-3">Scaling study</div>
+          <h2 class="slogan text-2xl sm:text-4xl max-w-4xl mx-auto">At a fixed trajectory budget, steering and adaptation scale log-linearly with diversity.</h2>
+          <p class="text-sm sm:text-base text-[#6E6E73] mt-4 max-w-3xl mx-auto">
+            <b class="text-[#B8860B]">Diversity sweep</b> (R&sup2; &ge; 0.94) vs. <b class="text-[#2E7D32]">quantity sweep</b>: scaling spatial layouts alone saturates on steering.
+          </p>
+        </div>
+        <div id="fig6Panel">
+          <div class="flex items-center justify-between mb-3 px-1">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[#6E6E73]">FastWAM pre-training &middot; mean &plusmn; s.e. across tasks &middot; hover for values</span>
+            <button id="replayFig6" class="pill-btn">&#8635; Replay</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="fig6Grid"></div>
+          <div class="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-1.5 text-xs text-[#6E6E73]">
+            <span><b class="text-[#B8860B]">D5&ndash;D50</b>: diversity sweep at fixed N<sub>pre</sub></span>
+            <span><b class="text-[#2E7D32]">Q5&ndash;Q50</b>: quantity sweep at fixed Div</span>
+            <span><b class="text-[#1D1D1F]">Core</b>: full Ethogram-Core (4,032 configs, 84,306 trajectories, ~20&times; spatial layouts per config)</span>
+            <span>dashed: log-linear fit</span>
+          </div>
+          <div id="fig6Tip" class="fixed z-50 pointer-events-none hidden bg-white/95 border border-[#E5E5EA] shadow-lg rounded-xl px-3 py-2 text-xs leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Sim-to-real -->
+    <section id="sim2real" class="py-20 sm:py-24 px-4 sm:px-6">
+      <div class="max-w-7xl mx-auto">
+        <div class="text-center mb-10">
+          <div class="kicker mb-3">Sim-to-real</div>
+          <h2 class="slogan text-2xl sm:text-4xl max-w-4xl mx-auto">Trained only on synthetic depth.<br class="hidden sm:block" /> Deployed on a real 29-DoF arm&ndash;hand.</h2>
+          <p class="text-sm sm:text-base text-[#6E6E73] mt-4">RGB &rarr; ideal depth &rarr; augmented depth &rarr; real ZED depth</p>
+          <p class="text-sm sm:text-base text-[#6E6E73] mt-1">Every trajectory is replayed with 1&ndash;3 random distractor objects; depth noise is calibrated to the real ZED-2i camera.</p>
+        </div>
+        <div class="rounded-2xl overflow-hidden bg-black">
+          <video src="./media/sim2real_depth.mp4" autoplay loop muted playsinline controls class="block w-full h-auto"></video>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Real-world rollouts -->
+    <section id="video" class="band py-20 sm:py-24 px-4 sm:px-6">
+      <div class="max-w-7xl mx-auto">
+        <div class="text-center mb-14">
+          <div class="kicker mb-3">Real world &middot; 0 real-world demonstrations</div>
+          <h2 class="slogan text-2xl sm:text-4xl max-w-4xl mx-auto">58.0% zero-shot steering. 70.0% after sim-only fast adaptation.</h2>
+        </div>
+
+        <div class="mb-16">
+          <h3 class="slogan text-xl sm:text-2xl mb-1">Same scene, different instruction, different behavior.</h3>
+          <p class="text-sm text-[#6E6E73] mb-5">Zero-shot language steering &middot; 5 unseen scenes &times; 2 contrasting instructions &middot; each pair starts together</p>
+          <div id="steeringPairs" class="space-y-5"></div>
+        </div>
+
+        <div class="mb-16">
+          <h3 class="slogan text-xl sm:text-2xl mb-1">One unseen real task per predicate, adapted from simulation only.</h3>
+          <p class="text-sm text-[#6E6E73] mb-5">Sim-only fast adaptation &middot; 10 predicates &middot; 70.0% mean real-world success</p>
+          <div id="gridAdapt" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+        </div>
+
+        <div>
+          <h3 class="slogan text-xl sm:text-2xl mb-1">Five instructions in one take.</h3>
+          <p class="text-sm text-[#6E6E73] mb-5">Uncut real-world video</p>
+          <div class="rounded-2xl overflow-hidden bg-black">
+            <video src="./media/real_world_uncut_bts.mp4" controls playsinline muted preload="metadata" class="block w-full h-auto"></video>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section id="bibtex" class="py-16 px-4 sm:px-6 border-t border-[#E5E5EA]">
+    <div class="max-w-4xl mx-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold text-[#1D1D1F]">BibTeX</h2>
+        <button id="bibBtn" class="pill-btn">Copy</button>
+      </div>
+      <pre id="bibContent" class="mono text-xs bg-[#F5F5F7] border border-[#E5E5EA] rounded-xl p-4 overflow-x-auto text-[#3A3A3C] leading-relaxed">@article{huang2027ethogram,
+  title   = {Ethogram: Behavioral Diversity as a Scaling Axis for Synthetic Dexterous Pre-Training},
+  author  = {Huang, Suning and Cheng, Shuo and Hogan, Francois and Xu, Danfei and Schwager, Mac and Bohg, Jeannette and Qi, Haozhi},
+  journal = {arXiv preprint},
+  year    = {2027}
+}</pre>
+    </div>
+  </section>
+
+  <footer class="py-8 px-4 sm:px-6 text-center text-xs text-[#86868B] border-t border-[#E5E5EA]">Ethogram &middot; 2027</footer>
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2 rounded-full bg-[#1D1D1F] text-white text-xs font-medium shadow-lg"></div>
+
+  <script>
+    // Predicate colours: same as shots 1-2 (colour = predicate across the site)
+    const PCOL = { place: '#E2988F', pour: '#EEC16A', insert: '#C5DB77', press: '#7CB979', push: '#74B9AF',
+                   pull: '#678EC9', cut: '#6F94CC', stir: '#977DCD', strike: '#CA9EC0', sweep: '#E071A8' };
+    const PREDICATES = ['place', 'pour', 'insert', 'press', 'push', 'pull', 'cut', 'stir', 'strike', 'sweep'];
+    // Fig. 8 (real_adaptation) instructions
+    const ADAPT_PROMPTS = {
+      place: 'move the pan from the cabinet to the table', pour: 'pour from the kettle into the bowl',
+      insert: 'put the cup upside down over the bottle', press: 'mash the bread in the frying pan',
+      push: 'push the drawer of the cabinet shut', pull: 'pull the bottle up out of the container',
+      cut: 'chop straight down through the bread', stir: 'stir in the bowl with the whisk in circles',
+      strike: 'tap the button with the head of the hammer', sweep: 'sweep the cube into the open drawer'
+    };
+    // Fig. 7 (real_steering) contrasting instructions; A/B colours and the dark scene tag follow the paper figure
+    const STEERING_SCENES = [
+      { id: 1, a: 'put the can upright onto the plate',              b: 'put the potato onto the plate' },
+      { id: 2, a: 'push the carton next to the bowl with your palm', b: 'put the drink carton upright into the bowl' },
+      { id: 3, a: 'put the pump bottle upright into the bowl',       b: 'lay the pump bottle on its side on the board' },
+      { id: 4, a: 'draw the squeegee across the cutting board',      b: 'put the can upright onto the cutting board' },
+      { id: 5, a: 'sweep the blocks into one pile with the brush',   b: 'tip the cup over onto the table with the brush' }
+    ];
+    // Fig. 6 data: per-task mean and s.e. from the paper's checker files (plot_fig6_scaling_2x2_v6_w2h1p5_fitBR.py);
+    // fits are y = a + b*log2(x) on absolute counts (configs for diversity, trajectories for quantity)
+    const FIG6 = {
+      steer_div: { x: [244, 489, 977, 2443, 4886], y: [4.44, 27.36, 33.61, 47.5, 54.31], se: [3.04, 6.69, 6.85, 6.52, 7.1], a: -75.96, b: 10.87, r2: 0.944 },
+      steer_qty: { x: [4215, 8431, 16861, 42153, 84306], y: [41.25, 50.69, 55.56, 56.94, 54.31], se: [6.83, 7.17, 7.53, 5.93, 7.1], a: 10.78, b: 2.89, r2: 0.632 },
+      adapt_div: { x: [244, 489, 977, 2443, 4886], y: [59.0, 66.67, 69.0, 73.0, 76.0], se: [8.51, 7.63, 6.55, 6.21, 6.46], a: 31.98, b: 3.65, r2: 0.946 },
+      adapt_qty: { x: [4215, 8431, 16861, 42153, 84306], y: [52.33, 57.33, 71.33, 74.0, 76.0], se: [8.1, 8.77, 6.43, 7.39, 6.46], a: -15.68, b: 5.78, r2: 0.886 }
+    };
+
+    function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.remove('hidden');
+      clearTimeout(window.__t); window.__t = setTimeout(() => el.classList.add('hidden'), 2000); }
+
+    function buildFig6() {
+      const DIV = '#B8860B', QTY = '#2E7D32', NS = 'http://www.w3.org/2000/svg';
+      const P = [
+        { k: 'steer_div', col: DIV, title: 'Steering', sub: 'vs. behavioral diversity', ylab: 'Steering SR (%)', yr: [0, 70], ticks: [0, 20, 40, 60], names: ['D5', 'D10', 'D20', 'D50', 'Core'], xlab: 'Diversity (% of Core)' },
+        { k: 'steer_qty', col: QTY, title: 'Steering', sub: 'vs. data quantity', ylab: 'Steering SR (%)', yr: [0, 70], ticks: [0, 20, 40, 60], names: ['Q5', 'Q10', 'Q20', 'Q50', 'Core'], xlab: 'Quantity (% of Core)' },
+        { k: 'adapt_div', col: DIV, title: 'Adaptation', sub: 'vs. behavioral diversity', ylab: 'Adaptation SR (%)', yr: [40, 90], ticks: [40, 50, 60, 70, 80, 90], names: ['D5', 'D10', 'D20', 'D50', 'Core'], xlab: 'Diversity (% of Core)' },
+        { k: 'adapt_qty', col: QTY, title: 'Adaptation', sub: 'vs. data quantity', ylab: 'Adaptation SR (%)', yr: [40, 90], ticks: [40, 50, 60, 70, 80, 90], names: ['Q5', 'Q10', 'Q20', 'Q50', 'Core'], xlab: 'Quantity (% of Core)' }
+      ];
+      const pct = ['5%', '10%', '20%', '50%', '100%'], W = 460, H = 280, L = 52, R = 16, T = 16, B = 46;
+      const grid = document.getElementById('fig6Grid'), tip = document.getElementById('fig6Tip');
+      grid.innerHTML = '';
+      P.forEach((pn, idx) => {
+        const d = FIG6[pn.k], lx0 = Math.log2(d.x[0] * 0.78), lx1 = Math.log2(d.x[4] * 1.28);
+        const px = x => L + (Math.log2(x) - lx0) / (lx1 - lx0) * (W - L - R);
+        const py = v => T + (H - T - B) * (1 - (Math.max(pn.yr[0], Math.min(pn.yr[1], v)) - pn.yr[0]) / (pn.yr[1] - pn.yr[0]));
+        const fy = x => d.a + d.b * Math.log2(x), sign = d.a < 0 ? '−' : '+';
+        let s = '';
+        pn.ticks.forEach(t => { s += `<line x1="${L}" x2="${W - R}" y1="${py(t)}" y2="${py(t)}" stroke="#F0F0F3"/><text x="${L - 8}" y="${py(t)}" text-anchor="end" dominant-baseline="middle" font-size="11" fill="#8E8E93">${t}</text>`; });
+        d.x.forEach((x, i) => { s += `<text x="${px(x)}" y="${H - B + 18}" text-anchor="middle" font-size="11" fill="#8E8E93">${pct[i]}</text>`; });
+        s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" font-size="12" font-weight="700" fill="${pn.col}">${pn.xlab}</text>`;
+        s += `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" font-size="12" font-weight="600" fill="#3A3A3C">${pn.ylab}</text>`;
+        s += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="#C7C7CC"/>`;
+        const xa = d.x[0] * 0.85, xb = d.x[4] * 1.18;
+        s += `<path class="draw-point fitline" d="M${px(xa)} ${py(fy(xa))} L${px(xb)} ${py(fy(xb))}" stroke="${pn.col}" stroke-opacity=".75" stroke-width="2.4" stroke-dasharray="8 6" fill="none" style="transition-delay:${idx * 120}ms"/>`;
+        s += `<line class="guide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#1D1D1F" stroke-opacity=".18" stroke-dasharray="3 3" visibility="hidden"/>`;
+        d.x.forEach((x, i) => { const X = px(x), y0 = py(d.y[i] - d.se[i]), y1 = py(d.y[i] + d.se[i]);
+          s += `<g class="draw-point pt" data-i="${i}" style="transition-delay:${300 + idx * 120 + i * 110}ms">
+            <line x1="${X}" x2="${X}" y1="${y0}" y2="${y1}" stroke="${pn.col}" stroke-width="1.6" stroke-opacity=".55"/>
+            <line x1="${X - 5}" x2="${X + 5}" y1="${y0}" y2="${y0}" stroke="${pn.col}" stroke-width="1.6" stroke-opacity=".55"/>
+            <line x1="${X - 5}" x2="${X + 5}" y1="${y1}" y2="${y1}" stroke="${pn.col}" stroke-width="1.6" stroke-opacity=".55"/>
+            <circle class="dot" cx="${X}" cy="${py(d.y[i])}" r="6.5" fill="${pn.col}" stroke="#fff" stroke-width="2" style="transition:r .15s"/>
+          </g>`; });
+        s += `<rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>`;
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-[#E5E5EA] p-4 sm:p-5';
+        card.innerHTML = `<div class="flex items-baseline justify-between mb-1">
+            <div><span class="text-sm font-bold text-[#1D1D1F]">${pn.title}</span> <span class="text-sm text-[#6E6E73]">${pn.sub}</span></div>
+            <div class="text-right"><span class="mono text-[11px] text-[#6E6E73]">y = ${d.b.toFixed(1)} log₂x ${sign} ${Math.abs(d.a).toFixed(1)}</span>
+            <span class="ml-2 text-xs font-extrabold" style="color:${pn.col}">R² = ${d.r2.toFixed(2)}</span></div></div>
+          <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">${s}</svg>`;
+        grid.appendChild(card);
+        const svg = card.querySelector('svg'), guide = svg.querySelector('.guide'), dots = [...svg.querySelectorAll('.dot')];
+        const show = (ev, i) => {
+          dots.forEach((c, j) => c.setAttribute('r', j === i ? 9 : 6.5));
+          guide.setAttribute('x1', px(d.x[i])); guide.setAttribute('x2', px(d.x[i])); guide.setAttribute('visibility', 'visible');
+          tip.innerHTML = `<div class="font-bold text-[#1D1D1F]">${pn.names[i]} <span class="font-normal text-[#86868B]">· ${pct[i]} of Core</span></div>
+            <div><span style="color:${pn.col}" class="font-extrabold text-sm">${d.y[i].toFixed(1)}%</span> <span class="text-[#6E6E73]">± ${d.se[i].toFixed(1)} s.e.</span></div>
+            <div class="text-[#86868B]">fit: ${fy(d.x[i]).toFixed(1)}%</div>`;
+          tip.classList.remove('hidden');
+          const tw = tip.offsetWidth, x = ev.clientX + 14 + tw > innerWidth ? ev.clientX - tw - 14 : ev.clientX + 14;
+          tip.style.left = x + 'px'; tip.style.top = (ev.clientY - 10) + 'px';
+        };
+        const hide = () => { dots.forEach(c => c.setAttribute('r', 6.5)); guide.setAttribute('visibility', 'hidden'); tip.classList.add('hidden'); };
+        svg.addEventListener('mousemove', ev => {
+          const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) / r.width * W;
+          if (mx < L - 10 || mx > W - R + 10) return hide();
+          let bi = 0; d.x.forEach((x, i) => { if (Math.abs(px(x) - mx) < Math.abs(px(d.x[bi]) - mx)) bi = i; });
+          show(ev, bi);
+        });
+        svg.addEventListener('mouseleave', hide);
+      });
+    }
+
+    // play both videos of a steering pair from t = 0 together; the shorter one waits for the longer one
+    function setupSyncedPair(a, b) {
+      let ea = false, eb = false;
+      const restart = () => { if (ea && eb) { ea = eb = false; a.currentTime = 0; b.currentTime = 0; a.play().catch(() => {}); b.play().catch(() => {}); } };
+      a.addEventListener('ended', () => { ea = true; restart(); });
+      b.addEventListener('ended', () => { eb = true; restart(); });
+      return () => { ea = eb = false; a.currentTime = 0; b.currentTime = 0; a.play().catch(() => {}); b.play().catch(() => {}); };
+    }
+
+    function renderVideos() {
+      const tile = (id, side, text, badge) => `
+        <div class="rounded-xl overflow-hidden bg-white shadow-sm" style="border-top:4px solid ${badge}">
+          <div class="px-3 py-2 flex items-center gap-2 text-xs">
+            <span class="px-1.5 py-0.5 rounded-[4px] text-white font-bold text-[10.5px]" style="background:#333333">Scene ${id}</span>
+            <span class="px-1.5 py-0.5 rounded-[4px] text-white font-extrabold text-[10.5px]" style="background:${badge}">${side}</span>
+            <span class="font-semibold" style="color:${badge}">${text}</span>
+          </div>
+          <div class="relative"><video id="scene${id}${side}" src="./media/core_steer_s${id}_${side.toLowerCase()}.mp4" muted playsinline preload="auto" class="block w-full aspect-video object-cover bg-black"></video><span class="speed">2&times;</span>${(id === 3 || id === 4) ? '<span class="note">The policy does not use the markers on the cutting board</span>' : ''}</div>
+        </div>`;
+      document.getElementById('steeringPairs').innerHTML = STEERING_SCENES.map(s =>
+        `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${tile(s.id, 'A', s.a, '#3B6FB6')}${tile(s.id, 'B', s.b, '#D9822B')}</div>`).join('');
+      // start each pair when it scrolls into view
+      STEERING_SCENES.forEach(s => {
+        const a = document.getElementById(`scene${s.id}A`), b = document.getElementById(`scene${s.id}B`), go = setupSyncedPair(a, b);
+        new IntersectionObserver((es, io) => es.forEach(e => { if (e.isIntersecting) { go(); io.disconnect(); } }), { threshold: 0.4 }).observe(a);
+      });
+      document.getElementById('gridAdapt').innerHTML = PREDICATES.map(p => `
+        <div class="rounded-xl overflow-hidden bg-white shadow-sm" style="border-top:4px solid ${PCOL[p]}">
+          <div class="relative"><video src="./media/core_adapt_${p}.mp4" autoplay loop muted playsinline class="block w-full aspect-video object-cover bg-black"></video><span class="speed">2&times;</span></div>
+          <div class="px-2.5 py-2">
+            <span class="inline-block mono text-[12px] font-extrabold px-2 py-0.5 rounded-[4px] text-[#1D1D1F]" style="background:${PCOL[p]}">${p}</span>
+            <span class="block text-[11.5px] leading-snug text-[#515154] mt-1.5">${ADAPT_PROMPTS[p]}</span>
+          </div>
+        </div>`).join('');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      buildFig6(); renderVideos();
+      const panel = document.getElementById('fig6Panel');
+      const onView = (el, fn, th) => { if (!('IntersectionObserver' in window)) return fn();
+        new IntersectionObserver((es, io) => es.forEach(e => { if (e.isIntersecting) { fn(); io.disconnect(); } }), { threshold: th }).observe(el); };
+      onView(panel, () => panel.classList.add('fig6-drawn'), 0.3);
+      document.getElementById('replayFig6').addEventListener('click', () => {
+        // rebuild the charts hidden, then re-trigger the staggered draw-in on the next frames
+        panel.classList.remove('fig6-drawn'); buildFig6(); void panel.offsetWidth;
+        requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('fig6-drawn')));
+      });
+      // tree: start growing when it is on screen; Replay restarts from the root
+      const tf = document.getElementById('treeFrame'), post = m => tf.contentWindow && tf.contentWindow.postMessage(m, '*');
+      onView(tf, () => { post('ethogram-tree:start'); tf.addEventListener('load', () => post('ethogram-tree:start')); }, 0.4);
+      document.getElementById('replayTree').addEventListener('click', () => post('ethogram-tree:replay'));
+      document.getElementById('menuToggle').addEventListener('click', () => document.getElementById('mobileNav').classList.toggle('hidden'));
+      document.getElementById('bibBtn').addEventListener('click', () => {
+        const bib = document.getElementById('bibContent').textContent;
+        (navigator.clipboard ? navigator.clipboard.writeText(bib) : Promise.reject()).then(() => toast('BibTeX copied')).catch(() => toast('Copy failed'));
+      });
+    });
+  </script>
+</body>
 </html>

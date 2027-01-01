@@ -1,0 +1,45 @@
+{
+ "steering": [
+  {
+   "scene": 1,
+   "a": "C0078",
+   "b": "C0080"
+  },
+  {
+   "scene": 2,
+   "a": "C0229",
+   "b": "C0084"
+  },
+  {
+   "scene": 3,
+   "a": "C0176",
+   "b": "C0177"
+  },
+  {
+   "scene": 4,
+   "a": "C0192",
+   "b": "C0200"
+  },
+  {
+   "scene": 5,
+   "a": "C0101",
+   "b": "C0104"
+  }
+ ],
+ "adapt": {
+  "place": "C0246",
+  "pour": "C0247",
+  "insert": "C0071",
+  "press": "C0067",
+  "push": "C0107",
+  "pull": "C0073",
+  "cut": "C0077",
+  "stir": "C0155",
+  "strike": "C0070",
+  "sweep": "C0128"
+ },
+ "uncut": {
+  "src": "real_world_videos_final_20261211/5_uncut_multitask_3x.mp4",
+  "clip": "C0202"
+ }
+}

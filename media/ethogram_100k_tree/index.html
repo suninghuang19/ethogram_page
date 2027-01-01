@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ethogram-100K · Ethogram Tree (preview)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #F5F5F7; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1d1d1f; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background: #F5F5F7; }
+  svg#tree { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #hud { position: absolute; left: 44px; top: 34px; }
+  #hud .title { font-size: 28px; font-weight: 700; letter-spacing: -0.4px; }
+  #hud .sub { font-size: 15px; color: #6e6e73; margin-top: 4px; }
+  #hud .counts { margin-top: 16px; display: grid; grid-template-columns: auto auto; column-gap: 14px; row-gap: 4px; align-items: baseline; }
+  #hud .n { font-size: 22px; font-weight: 700; text-align: right; min-width: 104px; font-variant-numeric: tabular-nums; }
+  #hud .l { font-size: 14px; color: #6e6e73; }
+  .leaf { position: absolute; width: 110px; height: 83px; margin: -41.5px 0 0 -55px; border-radius: 9px; overflow: hidden;
+    background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.10); border: 2.5px solid #ccc; box-sizing: border-box;
+    cursor: pointer; transform-origin: 50% 50%; will-change: transform, opacity; }
+  .leaf video, .leaf img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #card { position: absolute; width: 420px; background: #fff; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,0.18);
+    overflow: hidden; pointer-events: none; opacity: 0; will-change: opacity, transform; z-index: 20; }
+  #card .media { width: 420px; height: 315px; position: relative; background: #eee; }
+  #card .media video, #card .media img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  #card .txt { padding: 14px 18px 18px; }
+  #card .path { font-size: 20px; font-weight: 700; letter-spacing: 0.1px; }
+  #card .instr { font-size: 22px; margin-top: 6px; line-height: 1.3; color: #3a3a3c; }
+  .plabel { font-size: 15px; font-weight: 700; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #F5F5F7; stroke-width: 4px; }
+  #note { position: absolute; right: 40px; bottom: 26px; font-size: 12px; color: #a1a1a6; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="tree" viewBox="0 0 1920 1080"></svg>
+  <div id="hud">
+    <div class="title">Ethogram-100K</div>
+    <div class="sub">predicate &rarr; qualifier &rarr; category &rarr; instance</div>
+    <div class="counts">
+      <div class="n" id="c_p">0</div><div class="l">predicates</div>
+      <div class="n" id="c_q">0</div><div class="l">qualifiers</div>
+      <div class="n" id="c_c">0</div><div class="l">category-level tasks</div>
+      <div class="n" id="c_b">0</div><div class="l">behavioral configurations</div>
+      <div class="n" id="c_t">0</div><div class="l">trajectories</div>
+    </div>
+  </div>
+  <div id="leaves"></div>
+  <div id="card"><div class="media" id="card_media"></div>
+    <div class="txt"><div class="path" id="card_path"></div><div class="instr" id="card_instr"></div></div></div>
+  <div id="note">hover a clip to pause</div>
+</div>
+<script src="tree_data.js"></script>
+<script src="clip_timing.js"></script>
+<script>
+"use strict";
+const D = window.ETHOGRAM_TREE;
+const Q = new URLSearchParams(location.search);
+const RECORD = Q.get("record") === "1";
+const FIXED_T = Q.has("t") ? parseFloat(Q.get("t")) : null;
+const CLIP_DIR = "clips/", POSTER_DIR = "posters/", REC_DIR = "rec_frames/";
+const CX = 960, CY = 548, R_ROOT = 66, R_P = 128, R_Q = 228, R_C0 = 286, ROW = 6.6, PITCH = 4.7;
+const ERX = 820, ERY = 440;
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("tree");
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+const pol = (r, a) => [CX + r * Math.cos(a), CY + r * Math.sin(a)];
+const rad = d => d * Math.PI / 180;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const ease = x => { x = clamp01(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const fmt = n => Math.round(n).toLocaleString("en-US");
+function radialLink(r0, a0, r1, a1) {
+  const rm = (r0 + r1) / 2, p0 = pol(r0, a0), c0 = pol(rm, a0), c1 = pol(rm, a1), p1 = pol(r1, a1);
+  return `M${p0[0]},${p0[1]} C${c0[0]},${c0[1]} ${c1[0]},${c1[1]} ${p1[0]},${p1[1]}`;
+}
+
+// ---------------- layout ----------------
+const GAP = rad(1.0);           // white gap after each predicate sector (inside its share)
+const R_MAX = 385, MINW = rad(1.25), QPAD = rad(0.22), PITCHES = [4.7, 4.3, 3.9, 3.5, 3.2];
+// predicate sector (incl. its gap) = 2*pi * configs / total configs; qualifier sector = predicate span * qualifier configs / predicate configs
+let a = rad(-90);
+const preds = [], quals = [], dots = [];
+const TOTAL_CFG = D.predicates.reduce((s, p) => s + p.configs, 0);
+D.predicates.forEach((p, pi) => {
+  const sector = 2 * Math.PI * p.configs / TOTAL_CFG, span = sector - GAP;
+  const P = { ...p, a0: a, a1: a + span, am: a + span / 2, sector, i: pi, quals: [] };
+  preds.push(P);
+  const qs = p.qualifiers.map(q => span * q.configs / p.configs);
+  // dot clusters: same order/centre as the config sectors, but at least MINW wide (borrowed from the wide neighbours)
+  const minw = Math.min(MINW, span / qs.length);   // sweep: 9 qualifiers in ~9 deg
+  let w = qs.map(x => Math.max(x, minw)); const extra = w.reduce((x, y) => x + y, 0) - span;
+  if (extra > 0) { const room = w.map(x => Math.max(0, x - minw)), rs = room.reduce((x, y) => x + y, 0); w = w.map((x, i) => x - extra * room[i] / rs); }
+  let b = a, c = a;
+  p.qualifiers.forEach((q, qi) => {
+    const Qn = { ...q, pred: P, s0: b, s1: b + qs[qi], am: b + qs[qi] / 2, c0: c + QPAD, c1: c + w[qi] - QPAD, dots: [] };
+    const cm = (Qn.c0 + Qn.c1) / 2, cw = Math.max(1e-4, Qn.c1 - Qn.c0);
+    // rows of dots on arcs inside the cluster; densest pitch that keeps the cluster inside R_MAX
+    let pitch = PITCHES[PITCHES.length - 1];
+    const perRow = (r, P_) => Math.max(1, Math.floor(Math.max(0, cw * r - 2 * (P_ / 2 - 0.1)) / P_) + 1);   // dot centres keep a radius off the cluster edge
+    for (const P_ of PITCHES) { let k = 0, left = q.cats.length; while (left > 0) { const r = R_C0 + k * P_ * 1.3; left -= perRow(r, P_); k++; }
+      if (R_C0 + (k - 1) * P_ * 1.3 <= R_MAX) { pitch = P_; break; } }
+    const rmax = Math.min(pitch / 2 - 0.4, cw * R_C0 / 2 - 0.35);   // narrow clusters: smaller dots so they never touch the neighbour
+    let k = 0, left = q.cats.length, idx = 0;
+    while (left > 0) {
+      const r = R_C0 + k * pitch * 1.3, n = Math.min(perRow(r, pitch), left);
+      for (let j = 0; j < n; j++) {
+        const t = n === 1 ? 0.5 : j / (n - 1), ww = (n - 1) * pitch / r, ang = cm - ww / 2 + t * ww, cc = q.cats[idx];
+        const dot = { r, a: ang, q: Qn, p: P, idx, size: Math.min(rmax, 1.0 + 0.4 * Math.log10(1 + cc[1])) };
+        Qn.dots.push(dot); dots.push(dot); idx++;
+      }
+      left -= n; k++;
+    }
+    Qn.pitch = pitch;
+    P.quals.push(Qn); quals.push(Qn); b += qs[qi]; c += w[qi];
+  });
+  a += sector;
+});
+window.__layoutCheck = () => {
+  const P = preds.map(p => ({ name: p.name, cfg_share: +(100 * p.configs / TOTAL_CFG).toFixed(3), sector_share: +(100 * p.sector / (2 * Math.PI)).toFixed(3),
+    span_share_excl_gaps: +(100 * (p.a1 - p.a0) / (2 * Math.PI - GAP * preds.length)).toFixed(3) }));
+  let qerr = 0, qworst = null;
+  quals.forEach(q => { const e = Math.abs(100 * (q.s1 - q.s0) / (q.pred.a1 - q.pred.a0) - 100 * q.configs / q.pred.configs); if (e > qerr) { qerr = e; qworst = q.pred.name + "." + q.name; } });
+  let overlaps = 0, minGap = 1e9;
+  const xy = dots.map(d => [...pol(d.r, d.a), d.size]);
+  for (let i = 0; i < xy.length; i++) for (let j = i + 1; j < xy.length; j++) {
+    const g = Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]) - xy[i][2] - xy[j][2]; if (g < minGap) minGap = g; if (g < 0) overlaps++; }
+  return { preds: P, qual_max_err_pct: +qerr.toFixed(4), qual_worst: qworst, overlaps, min_gap_px: +minGap.toFixed(2),
+    pairs: (() => { const o = []; for (let i = 0; i < xy.length; i++) for (let j = i + 1; j < xy.length; j++) { const g = Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]) - xy[i][2] - xy[j][2];
+      if (g < 0 && o.length < 12) o.push([dots[i].p.name + "." + dots[i].q.name, dots[j].q.name, +dots[i].r.toFixed(1), +dots[j].r.toFixed(1), +g.toFixed(2), +(dots[i].q.c1 * 180 / Math.PI).toFixed(3), +(dots[j].q.c0 * 180 / Math.PI).toFixed(3), dots[i].q.pitch]); } return o; })(),
+    max_r: Math.max(...dots.map(d => d.r)), min_pitch: Math.min(...quals.map(q => q.pitch)), n_dots: dots.length };
+};
+// leaves: 30 slots evenly spaced (arc length) on an ellipse; order by the angle of their category dot; best rotation
+const featured = D.featured.map(f => {
+  const P = preds.find(p => p.name === f.pred), Qn = P.quals.find(q => q.name === f.qual);
+  return { ...f, P, Qn, dot: Qn.dots[f.cat_index] };
+});
+const norm = x => { x = (x + Math.PI) % (2 * Math.PI); return (x < 0 ? x + 2 * Math.PI : x) - Math.PI; };
+const cw = x => ((x - rad(-90)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);      // clockwise angle from 12 o'clock
+featured.sort((u, v) => cw(u.dot.a) - cw(v.dot.a));
+const ell = []; { const M = 7200; let L = 0, prev = null;
+  for (let i = 0; i <= M; i++) { const t = 2 * Math.PI * i / M - Math.PI / 2, p = [CX + ERX * Math.cos(t), CY + ERY * Math.sin(t)];
+    if (prev) L += Math.hypot(p[0] - prev[0], p[1] - prev[1]); ell.push({ p, L, ang: Math.atan2(p[1] - CY, p[0] - CX) }); prev = p; } }
+// slots: evenly spaced in arc length, skipping the top-left arc behind the counters (HUD_GAP, polar degrees)
+const HUD_GAP = [rad(207), rad(239)];
+const inGap = q => { const g = cw(q); return g >= cw(HUD_GAP[0]) && g <= cw(HUD_GAP[1]); };
+const usable = ell.filter(e => !inGap(e.ang));
+const useLen = []; { let L = 0; usable.forEach((e, i) => { if (i) { const d = Math.hypot(e.p[0] - usable[i - 1].p[0], e.p[1] - usable[i - 1].p[1]); L += d < 20 ? d : 0; } useLen.push(L); }); }
+const ULEN = useLen[useLen.length - 1];
+const slotAt = s => { let lo = 0, hi = usable.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (useLen[m] < s) lo = m; else hi = m; } return usable[hi]; };
+const NF = featured.length, slots = []; for (let i = 0; i < NF; i++) slots.push(slotAt(ULEN * (i + 0.5) / NF));
+let best = null;
+for (let k = 0; k < NF; k++) { let err = 0; featured.forEach((f, i) => { const d = norm(slots[(i + k) % NF].ang - f.dot.a); err += d * d; }); if (!best || err < best.err) best = { err, k }; }
+featured.forEach((f, i) => { f.pos = slots[(i + best.k) % NF].p; });
+// overlap fix (minimal): keep the even slots above, then nudge along the ellipse only where two thumbnails would overlap.
+// least-squares projection in a thumbnail-aware arc coordinate u (1 unit = one 110x83 thumbnail + 4 px along the local tangent),
+// chain cut at the HUD gap; leaves that already clear their neighbours stay where they are.
+{ const LW = 110, LH = 83, LG = 4, K0 = HUD_GAP[1], KMAX = 2 * Math.PI - (HUD_GAP[1] - HUD_GAP[0]);
+  const kOf = ang => ((ang - K0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  const pts = []; for (let i = 0; i < 7200; i++) { const t = 2 * Math.PI * i / 7200, p = [CX + ERX * Math.cos(t), CY + ERY * Math.sin(t)], ang = Math.atan2(p[1] - CY, p[0] - CX), k = kOf(ang); if (k <= KMAX + 1e-9) pts.push({ p, k }); }
+  pts.sort((a, b) => a.k - b.k); let u = 0;
+  pts.forEach((e, i) => { if (i) { const dx = e.p[0] - pts[i - 1].p[0], dy = e.p[1] - pts[i - 1].p[1], ds = Math.hypot(dx, dy);
+    u += ds / Math.min((LW + LG) / Math.max(Math.abs(dx / ds), 1e-6), (LH + LG) / Math.max(Math.abs(dy / ds), 1e-6)); } e.u = u; });
+  const UM = u, find = (key, v) => { let lo = 0, hi = pts.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][key] < v) lo = m; else hi = m; } return pts[hi]; };
+  const seq = featured.map(f => ({ f, u0: find("k", kOf(Math.atan2(f.pos[1] - CY, f.pos[0] - CX))).u })).sort((a, b) => a.u0 - b.u0);
+  const blocks = []; seq.forEach((s, i) => { blocks.push({ s: s.u0 - i, n: 1 }); while (blocks.length > 1 && blocks[blocks.length - 2].s / blocks[blocks.length - 2].n > blocks[blocks.length - 1].s / blocks[blocks.length - 1].n) { const b = blocks.pop(); blocks[blocks.length - 1].s += b.s; blocks[blocks.length - 1].n += b.n; } });
+  const z = []; blocks.forEach(b => { for (let j = 0; j < b.n; j++) z.push(b.s / b.n); });
+  const moved = []; seq.forEach((s, i) => { const un = Math.min(UM - 0.5 - (seq.length - 1 - i), Math.max(0.5 + i, z[i] + i)), p = find("u", un).p, d = Math.hypot(p[0] - s.f.pos[0], p[1] - s.f.pos[1]);
+    if (d > 0.5) moved.push([s.f.file, +d.toFixed(1)]); s.f.pos = p; });
+  window.__leafFix = { moved }; }
+
+// ---------------- SVG ----------------
+const gCatLinks = el("g", { opacity: 0.22 }), gLinks = el("g", {}), gLeafLinks = el("g", {}), gDots = el("g", {}), gNodes = el("g", {}), gHi = el("g", {}), gLabels = el("g", {});
+// dash "1 2": at offset 1 the whole path lies in the gap (with "1 1" a zero-length dash sat at the path end and its round cap
+// drew a dot -> a ring of coloured dots before the growth on scaled / retina screens); also hidden until it starts to grow
+const growPath = (d, attrs, parent) => { const e = el("path", { d, fill: "none", pathLength: 1, "stroke-dasharray": "1 2", "stroke-dashoffset": 1, visibility: "hidden", ...attrs }, parent); return e; };
+const grow = (e, g) => { e.setAttribute("stroke-dashoffset", 1 - g); e.setAttribute("visibility", g > 1e-4 ? "visible" : "hidden"); };
+preds.forEach(P => {
+  P.link = growPath(radialLink(R_ROOT, P.am, R_P, P.am), { stroke: P.color, "stroke-width": 3.2, "stroke-linecap": "round" }, gLinks);
+  P.node = el("circle", { cx: pol(R_P, P.am)[0], cy: pol(R_P, P.am)[1], r: 8.5, fill: P.color, stroke: "#fff", "stroke-width": 2.5, opacity: 0 }, gNodes);
+  const lp = pol(R_P + 46, P.am);
+  P.label = el("text", { x: lp[0], y: lp[1], class: "plabel", fill: P.color, opacity: 0 }, gLabels); P.label.textContent = P.name;
+  P.quals.forEach(Qn => {
+    Qn.link = growPath(radialLink(R_P, P.am, R_Q, Qn.am), { stroke: P.color, "stroke-width": 1.6, "stroke-linecap": "round" }, gLinks);
+    Qn.node = el("circle", { cx: pol(R_Q, Qn.am)[0], cy: pol(R_Q, Qn.am)[1], r: 3.6, fill: P.color, stroke: "#fff", "stroke-width": 1.2, opacity: 0 }, gNodes);
+    Qn.dots.forEach(d => {
+      const [x, y] = pol(d.r, d.a);
+      d.link = growPath(radialLink(R_Q, Qn.am, d.r, d.a), { stroke: P.color, "stroke-width": 0.55 }, gCatLinks);
+      d.el = el("circle", { cx: x, cy: y, r: d.size, fill: P.color, opacity: 0 }, gDots); d.x = x; d.y = y;
+    });
+  });
+});
+const rootC = el("circle", { cx: CX, cy: CY, r: R_ROOT, fill: "#fff", stroke: "#1d1d1f", "stroke-width": 2, opacity: 0 }, gNodes);
+const rootT = el("text", { x: CX, y: CY, "font-weight": 700, opacity: 0 }, gNodes); rootT.textContent = "Ethogram";
+const rootT2 = el("text", { x: CX, y: CY, fill: "#6e6e73", opacity: 0 }, gNodes); rootT2.textContent = "100K";
+// root label: "Ethogram" spans ROOT_W of the circle diameter; the two lines are centred (x and y) as one block on their ink bounds
+const ROOT_W = 0.64, ROOT_FS2 = 0.74, ROOT_GAP = 0.26;   // 2nd line size and line gap, relative to the 1st line's font size
+function layoutRoot() {
+  const ff = getComputedStyle(rootT).fontFamily, cv = document.createElement("canvas").getContext("2d");
+  const ink = (txt, fs, wt) => { cv.font = `${wt} ${fs}px ${ff}`; const m = cv.measureText(txt);
+    return { l: m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, a: m.actualBoundingBoxAscent, d: m.actualBoundingBoxDescent }; };
+  const w100 = ink("Ethogram", 100, 700); const fs1 = ROOT_W * 2 * R_ROOT / ((w100.l + w100.r) / 100), fs2 = ROOT_FS2 * fs1;
+  const a = ink("Ethogram", fs1, 700), b = ink("100K", fs2, 400), gap = ROOT_GAP * fs1;
+  const H = a.a + a.d + gap + b.a + b.d, top = CY - H / 2, y1 = top + a.a, y2 = y1 + a.d + gap + b.a;
+  rootT.setAttribute("font-size", fs1.toFixed(2)); rootT2.setAttribute("font-size", fs2.toFixed(2));
+  rootT.setAttribute("x", (CX - (a.r - a.l) / 2).toFixed(2)); rootT.setAttribute("y", y1.toFixed(2));
+  rootT2.setAttribute("x", (CX - (b.r - b.l) / 2).toFixed(2)); rootT2.setAttribute("y", y2.toFixed(2));
+  window.__rootInk = { fs1: +fs1.toFixed(2), fs2: +fs2.toFixed(2), text_w_frac: +((a.l + a.r) / (2 * R_ROOT)).toFixed(3), block_h: +H.toFixed(2) };
+}
+layoutRoot(); if (document.fonts) document.fonts.ready.then(layoutRoot);
+// leaves (+ link from category dot to clip)
+const leavesDiv = document.getElementById("leaves");
+featured.forEach((f, i) => {
+  const [lx, ly] = f.pos, d = f.dot;
+  const ux = (lx - CX), uy = (ly - CY), ul = Math.hypot(ux, uy);
+  const ex = lx - ux / ul * 50, ey = ly - uy / ul * 40;                       // end at the thumbnail edge
+  const c1 = [d.x + (d.x - CX) * 0.35, d.y + (d.y - CY) * 0.35], c2 = [ex - ux / ul * 60, ey - uy / ul * 60];
+  f.link = growPath(`M${d.x},${d.y} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${ex},${ey}`, { stroke: f.P.color, "stroke-width": 1.6, "stroke-linecap": "round" }, gLeafLinks);
+  f.ring = el("circle", { cx: d.x, cy: d.y, r: 4.2, fill: "none", stroke: f.P.color, "stroke-width": 1.6, opacity: 0 }, gHi);
+  const div = document.createElement("div"); div.className = "leaf"; div.style.left = lx + "px"; div.style.top = ly + "px";
+  div.style.borderColor = f.P.color; div.style.opacity = 0;
+  if (RECORD) { f.img = document.createElement("img"); f.img.src = POSTER_DIR + f.file + ".png"; div.appendChild(f.img); }
+  else {
+    const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+    v.poster = POSTER_DIR + f.file + ".png"; v.src = CLIP_DIR + f.file + ".mp4"; div.appendChild(v); f.video = v;
+  }
+  div.dataset.clip = f.file;
+  div.addEventListener("mouseenter", () => { hover = f; }); div.addEventListener("mouseleave", () => { if (hover === f) { hover = null; lastHover = f; leaveAt = performance.now() / 1000; } });
+  leavesDiv.appendChild(div); f.div = div; f.i = i;
+});
+// highlight path (root -> predicate -> qualifier -> category -> clip), redrawn per highlight
+const hiPath = el("path", { fill: "none", "stroke-width": 3.2, "stroke-linecap": "round", opacity: 0 }, gHi);
+
+// ---------------- timeline ----------------
+const T = { root: [0.2, 0.9], pred: [0.8, 2.4], qual: [2.1, 3.9], cat: [3.6, 6.4], leaf: [6.1, 8.3], hi0: 9.0 };
+const angT = (ang, [t0, t1], width) => { const u = ((ang - rad(-90)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI); return t0 + u * (t1 - t0 - width); };
+preds.forEach(P => { P.t = angT(P.am, T.pred, 0.7); P.quals.forEach(Qn => { Qn.t = angT(Qn.am, T.qual, 0.6); Qn.dots.forEach(d => { d.t = angT(d.a, T.cat, 0.55); }); }); });
+featured.forEach(f => { f.t = angT(Math.atan2(f.pos[1] - CY, f.pos[0] - CX), T.leaf, 0.8); f.tPop = f.t + 0.45; });
+// highlight order: one clip per predicate first (01), then the rest
+const hiOrder = []; ["01", "02", "03"].forEach(s => preds.forEach(P => { const f = featured.find(g => g.pred === P.name && g.file.endsWith("_" + s)); if (f) hiOrder.push(f); }));
+// carousel: each card stays for its clip's key action once + ~1.5 s reading (CLIP_TIMING[clip].show), FADE in/out
+const TIM = window.CLIP_TIMING, FADE = 0.3;
+const hiList = Q.get("hi") ? Q.get("hi").split(",").map(n => featured.find(f => f.file === n)).filter(Boolean) : hiOrder;
+const sched = []; { let ts = T.hi0; hiList.forEach(f => { const dur = TIM[f.file].show + FADE; sched.push({ f, start: ts, dur }); ts += dur; }); }
+const SCHED_LEN = sched.reduce((a, s) => a + s.dur, 0);
+function schedAt(t) { if (t < T.hi0) return null; const u = T.hi0 + (t - T.hi0) % SCHED_LEN; const s = sched.find(s => u >= s.start && u < s.start + s.dur); return s ? { f: s.f, local: u - s.start, dur: s.dur } : null; }
+let cardLocal = 0, hoverT0 = 0;
+const S = D.summary;
+const cnt = (id, v) => { const e = document.getElementById(id); const s = fmt(v); if (e.textContent !== s) e.textContent = s; };
+let hover = null, shown = null;
+// carousel clock: advances only while nobody hovers; pauses on hover and resumes RESUME_S after the mouse leaves
+const RESUME_S = 2.0; let lastHover = null, leaveAt = -1e9, carT = 0, carPaused = false;
+const card = document.getElementById("card"), cardMedia = document.getElementById("card_media");
+// keep the card on screen and off the root node: no part of the card within R_AVOID of the centre
+const R_AVOID = 120, CW = 420;
+function rectDist(x, y, h) { const dx = Math.max(x - CX, 0, CX - (x + CW)), dy = Math.max(y - CY, 0, CY - (y + h)); return Math.hypot(dx, dy); }
+// ... and off its own (enlarged) leaf thumbnail, so the hovered clip stays visible under the mouse
+const LEAF_HW = 55 * 1.18 + 12, LEAF_HH = 41.5 * 1.18 + 12;
+const hitsLeaf = (x, y, h, lx, ly) => x < lx + LEAF_HW && x + CW > lx - LEAF_HW && y < ly + LEAF_HH && y + h > ly - LEAF_HH;
+function placeCard(x0, y0, lx, ly, h) {
+  const clampXY = (x, y) => [Math.max(20, Math.min(1920 - CW - 20, x)), Math.max(20, Math.min(1080 - h - 20, y))];
+  let [x, y] = clampXY(x0, y0);
+  if (rectDist(x, y, h) >= R_AVOID && !hitsLeaf(x, y, h, lx, ly)) return [x, y];
+  // search nearby positions (rings around the preferred one), keep the closest that clears the root and stays on screen
+  let best = null;
+  for (let r = 10; r <= 900 && !best; r += 10)
+    for (let k = 0; k < 36; k++) {
+      const a = 2 * Math.PI * k / 36, [cx, cy] = clampXY(x + r * Math.cos(a), y + r * Math.sin(a));
+      if (rectDist(cx, cy, h) < R_AVOID || hitsLeaf(cx, cy, h, lx, ly)) continue;
+      const cost = Math.hypot(cx - x, cy - y) + 0.15 * Math.hypot(cx + CW / 2 - lx, cy + h / 2 - ly);
+      if (!best || cost < best.cost) best = { cost, cx, cy };
+    }
+  return best ? [best.cx, best.cy] : [x, y];
+}
+const _cardVideos = {};
+function cardVideo(f) {
+  if (!_cardVideos[f.file]) { const v = document.createElement("video"); v.muted = true; v.loop = false; v.playsInline = true; v.preload = "auto";
+    v.poster = POSTER_DIR + f.file + ".png"; v.src = CLIP_DIR + f.file + ".mp4"; v.load(); _cardVideos[f.file] = v; }
+  return _cardVideos[f.file];
+}
+if (!RECORD) featured.forEach(cardVideo);   // preload all card videos up front (no grey flash when a card opens)
+function setCard(f) {
+  if (shown === f) return; shown = f; cardMedia.innerHTML = ""; if (!f) return;
+  if (RECORD) { f.cardImg = document.createElement("img"); cardMedia.appendChild(f.cardImg); }
+  else {   // preloaded per-clip card video: play once from the key action, then hold the last frame
+    const v = cardVideo(f); cardMedia.appendChild(v);
+    const go = () => { v.currentTime = TIM[f.file].start; v.play().catch(() => {}); };
+    if (v.readyState >= 1) go(); else v.addEventListener("loadedmetadata", go, { once: true });
+  }
+  document.getElementById("card_path").innerHTML = `<span style="color:${f.P.color}">${f.pred}</span> &rsaquo; ${f.qual.replace(/_/g, " ")}`;
+  document.getElementById("card_instr").textContent = "“" + f.instruction + "”";
+  const [lx, ly] = f.pos; let x = lx + (CX - lx) * 0.55 - 210, y = ly + (CY - ly) * 0.55 - 212;
+  [x, y] = placeCard(x, y, lx, ly, card.offsetHeight || 430);
+  card.style.left = x + "px"; card.style.top = y + "px";
+  const P = f.P, Qn = f.Qn, d = f.dot;
+  hiPath.setAttribute("d", radialLink(R_ROOT, P.am, R_P, P.am) + " " + radialLink(R_P, P.am, R_Q, Qn.am).replace("M", "M") + " " + radialLink(R_Q, Qn.am, d.r, d.a) + " " + f.link.getAttribute("d"));
+  hiPath.setAttribute("stroke", P.color);
+}
+const clipLen = {}; // seconds, from rec_frames index in record mode / video duration live
+function draw(t) {
+  const e = x => ease(x);
+  const rr = e((t - T.root[0]) / (T.root[1] - T.root[0]));
+  rootC.setAttribute("opacity", rr); rootT.setAttribute("opacity", rr); rootT2.setAttribute("opacity", rr);
+  rootC.setAttribute("r", R_ROOT * (0.6 + 0.4 * rr));
+  preds.forEach(P => {
+    const g = e((t - P.t) / 0.7); grow(P.link, g);
+    const n = e((t - P.t - 0.45) / 0.35); P.node.setAttribute("opacity", n); P.label.setAttribute("opacity", n);
+    P.quals.forEach(Qn => {
+      const gq = e((t - Qn.t) / 0.6); grow(Qn.link, gq);
+      Qn.node.setAttribute("opacity", e((t - Qn.t - 0.4) / 0.3));
+      Qn.dots.forEach(d => { const gd = e((t - d.t) / 0.55); grow(d.link, gd); d.el.setAttribute("opacity", 0.9 * e((t - d.t - 0.35) / 0.25)); });
+    });
+  });
+  const pr = (k, tot) => tot * e((t - T[k][0]) / (T[k][1] - T[k][0]));
+  cnt("c_p", pr("pred", S.predicates)); cnt("c_q", pr("qual", S.qualifiers)); cnt("c_c", pr("cat", S.categories));
+  cnt("c_b", pr("leaf", S.configs)); cnt("c_t", pr("leaf", S.trajectories));
+  // highlight: hover wins; otherwise auto-cycle after hi0
+  let hi = hover, ha = 1;
+  if (!hi && lastHover && performance.now() / 1000 - leaveAt < RESUME_S) hi = lastHover;     // keep it ~2 s after leaving
+  if (!hi) { const s = schedAt(RECORD || FIXED_T !== null ? t : carT); if (s) { hi = s.f; cardLocal = s.local; ha = Math.min(e(s.local / FADE), e((s.dur - s.local) / FADE)); } }
+  setCard(hi || null);
+  card.style.opacity = hi ? ha : 0; card.style.transform = `scale(${0.96 + 0.04 * ha})`;
+  hiPath.setAttribute("opacity", hi ? 0.95 * ha : 0);
+  featured.forEach(f => {
+    const g = e((t - f.t) / 0.8); grow(f.link, g);
+    const pop = e((t - f.tPop) / 0.45);
+    const isHi = f === hi, s = (0.6 + 0.4 * pop) * (isHi ? 1 + 0.18 * ha : 1);
+    f.div.style.opacity = pop; f.div.style.transform = `scale(${s})`; f.div.style.zIndex = isHi ? 5 : 1;
+    f.ring.setAttribute("opacity", isHi ? ha : 0);
+    if (!RECORD && f.video) { if (pop > 0 && f.video.paused && !f.started) { f.started = true; f.video.currentTime = 0; f.video.play().catch(() => {}); } }
+  });
+  gLeafLinks.setAttribute("opacity", hi ? 1 - 0.45 * ha : 1);
+}
+// record mode: swap frame images for the given time, resolve when decoded
+async function renderAt(t) {
+  draw(t); const waits = [];
+  const frameOf = (f, dt) => { const n = window.REC_N[f.file]; return Math.min(n - 1, Math.floor(((dt * 30) % n + n) % n)); };
+  featured.forEach(f => {
+    const dt = Math.max(0, t - f.tPop), src = REC_DIR + f.file + "/s" + String(frameOf(f, dt)).padStart(4, "0") + ".jpg";
+    if (!f.img.src.endsWith(src)) { f.img.src = src; waits.push(f.img.decode().catch(() => {})); }
+  });
+  if (shown && shown.cardImg) {
+    const f = shown, fr = Math.min(window.REC_N[f.file] - 1, Math.floor((TIM[f.file].start + cardLocal) * 30 + 1e-6)), src = REC_DIR + f.file + "/l" + String(fr).padStart(4, "0") + ".jpg";
+    if (!f.cardImg.src.endsWith(src)) { f.cardImg.src = src; waits.push(f.cardImg.decode().catch(() => {})); }
+  }
+  await Promise.all(waits); return true;
+}
+window.renderAt = renderAt;
+window.__state = () => ({ shown: shown && shown.file, carT: +carT.toFixed(2), paused: carPaused, cardOpacity: +card.style.opacity });
+window.__checkCards = () => featured.map(f => { setCard(f); const x = parseFloat(card.style.left), y = parseFloat(card.style.top), h = card.offsetHeight;
+  return [f.file, Math.round(rectDist(x, y, h)), x >= 0 && y >= 0 && x + CW <= 1920 && y + h <= 1080 && !hitsLeaf(x, y, h, f.pos[0], f.pos[1])]; }); window.TIMELINE = T; window.HI_TOTAL = T.hi0 + SCHED_LEN; window.SCHED = sched.map(s => [s.f.file, +s.start.toFixed(2), +s.dur.toFixed(2)]);
+
+function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080); const st = document.getElementById("stage");
+  st.style.transform = `translate(${(innerWidth - 1920 * s) / 2}px, ${(innerHeight - 1080 * s) / 2}px) scale(${s})`; }
+if (!RECORD) { addEventListener("resize", fit); fit(); }
+if (!RECORD) {
+  if (FIXED_T !== null) draw(FIXED_T);
+  else {
+    let t0 = 0, prev = 0;
+    const ready = (v, ev) => new Promise(r => { if (v.readyState >= 2) r(); else v.addEventListener(ev, r, { once: true }); });
+    const preload = [...featured.map(f => { const im = new Image(); im.src = POSTER_DIR + f.file + ".png"; return im.decode().catch(() => {}); }),
+      ...featured.filter(f => f.video).map(f => ready(f.video, "loadeddata")), ...featured.map(f => ready(cardVideo(f), "loadeddata"))];
+    draw(0);
+    const loop = () => {
+      const t = (performance.now() - t0) / 1000, dt = t - prev; prev = t;
+      const paused = !!hover || performance.now() / 1000 - leaveAt < RESUME_S;
+      if (paused && !carPaused) carPaused = true;
+      else if (!paused && carPaused) {            // resume: restart the carousel item that was showing, from its beginning
+        carPaused = false; lastHover = null; shown = null;
+        const s = schedAt(carT); if (s) carT -= s.local;
+      }
+      if (!paused) carT = t >= T.hi0 && carT < T.hi0 ? t : carT + (t >= T.hi0 ? dt : 0);
+      if (t < T.hi0) carT = t;
+      draw(t); requestAnimationFrame(loop);
+    };
+    // site embed (?embed=1): wait for the parent page to say the tree is on screen; "replay" restarts the growth from t = 0
+    let started = false, loaded = false, want = !Q.has("embed");
+    const go = () => { if (started || !loaded || !want) return; started = true; t0 = performance.now(); prev = 0; requestAnimationFrame(loop); };
+    const restart = () => { t0 = performance.now(); prev = 0; carT = 0; shown = null; carPaused = false; hover = null; lastHover = null; leaveAt = -1e9; };
+    addEventListener("message", e => {
+      if (e.data === "ethogram-tree:start") { want = true; go(); }
+      if (e.data === "ethogram-tree:replay") { want = true; if (started) restart(); else go(); }
+    });
+    Promise.race([Promise.all(preload), new Promise(r => setTimeout(r, 6000))]).then(() => { loaded = true; go(); });
+  }
+}
+</script>
+</body>
+</html>
